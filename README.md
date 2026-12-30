@@ -15,6 +15,8 @@ Sentinel compares nearby Bluetooth LE advertisements and 2.4 GHz Wi-Fi access po
 - Simulator: macOS, Xcode Command Line Tools, PlatformIO Core, CMake, pkg-config and SDL2. The local browser view also needs Node.js 18 or later.
 - Board: [LilyGO T-Display S3 AMOLED Plus](https://lilygo.cc/products/t-display-s3-amoled-plus), 1.91-inch touch display, 16 MB flash and 8 MB OPI PSRAM. Use PlatformIO Core or the PlatformIO extension in VS Code.
 
+Xcode 27.3 can show a padlock on a writable JSON project such as Sentinel Maps. If **Unlock** reports a missing `project.pbxproj`, you can still edit and save settings. Keep `project.xcproj` as the only project definition in the bundle. Xcode rejects projects that contain both files. See [Apple Developer Forums thread 850906](https://developer.apple.com/forums/thread/850906) (Apple Feedback `FB25469130`).
+
 ## Mac simulator
 
 Run these commands from the project folder. The simulator and firmware share the LVGL screen, scan controls and comparison logic. Neither simulator mode accesses the board or uses your Mac's radios.
