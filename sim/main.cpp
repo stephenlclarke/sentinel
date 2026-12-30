@@ -1,4 +1,4 @@
-#include "scanner.h"
+#include "journal.h"
 #include <SDL.h>
 #include <lvgl.h>
 #include <array>
@@ -20,7 +20,8 @@ uint64_t started;
 unsigned fixture;
 bool failNext;
 constexpr int magnification = 2;
-constexpr unsigned speed = 30;
+bool live;
+mac::Results latest;
 
 void flush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *data) {
     const int length = lv_area_get_width(area);
@@ -48,20 +49,23 @@ void init() {
     input.type = LV_INDEV_TYPE_POINTER;
     input.read_cb = [](lv_indev_drv_t *, lv_indev_data_t *data) { *data = mouse; };
     lv_indev_drv_register(&input);
-    initDisplay(true);
+    initDisplay(!live);
+    mac::initResults(live);
 }
 
 void frame(uint32_t ms) {
-    static uint32_t lastDraw = 0;
+    static uint64_t lastDraw = 0;
     clockMs += ms;
     lv_tick_inc(ms);
     lv_timer_handler();
     const auto before = scanner.phase;
     const auto action = takeAction();
-    const uint32_t now = clockMs * speed / 1000;
+    const uint32_t now = clockMs * (live ? 1 : 30) / 1000;
     scanner.tick(now, action);
+    if (scanner.journey.empty() && !scanner.busy()) latest = {};
     if (!lastDraw || clockMs - lastDraw >= 80 || before != scanner.phase || action != Action::None) {
-        scanner.render(now, "Demo data   /   30x time");
+        mac::updateResults(scanner, latest);
+        scanner.render(now, "", live ? mac::notice() : nullptr);
         lastDraw = clockMs;
     }
 }
@@ -110,6 +114,19 @@ void exercise() {
     auto result = scanner.journey.summary();
     check(result.repeatBle == 2 && result.repeatWifi == 1, "three-stop matches");
     snapshot("matches.bmp");
+    tap(101, 95);
+    check(mac::viewingResults(), "open BLE list");
+    snapshot("devices.bmp");
+    tap(150, 63);
+    snapshot("sighting.bmp");
+    tap(495, 214);
+    tap(37, 21);
+    tap(250, 23);
+    snapshot("wifi.bmp");
+    tap(418, 22);
+    snapshot("archive.bmp");
+    tap(37, 21);
+    check(!mac::viewingResults(), "return to dashboard");
     failNext = true;
     tap(428, 137);
     advance(1900);
@@ -123,6 +140,15 @@ void exercise() {
     tap(450, 210);
     tap(450, 210);
     check(scanner.journey.empty() && scanner.phase == Phase::Ready, "confirm clear");
+    tap(451, 22);
+    tap(98, 212);
+    snapshot("delete.bmp");
+    tap(120, 193);
+    std::vector<mac::Sighting> rows;
+    check(mac::journal.list(true, rows) && !rows.empty(), "cancel keeps history");
+    tap(98, 212);
+    tap(396, 191);
+    check(mac::journal.list(true, rows) && rows.empty() && !mac::viewingResults(), "delete history");
     scanner.offline();
     advance(120);
     tap(428, 137);
@@ -148,8 +174,8 @@ void stream() {
     }
 }
 
-void runWindow(bool test) {
-    auto *window = SDL_CreateWindow("Sentinel | LilyGO Simulator", SDL_WINDOWPOS_CENTERED,
+void runWindow(bool test, bool scanOnLaunch) {
+    auto *window = SDL_CreateWindow(live ? "Sentinel | Mac radios" : "Sentinel | Demo", SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED, width * magnification, height * magnification, SDL_WINDOW_SHOWN);
     check(window, SDL_GetError());
     auto *renderer = SDL_CreateRenderer(window, -1, 0);
@@ -164,13 +190,17 @@ void runWindow(bool test) {
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT ||
                 (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)) running = false;
-            if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_f) failNext = true;
+            if (!live && event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_f) failNext = true;
         }
         int x, y;
         const bool down = SDL_GetMouseState(&x, &y) & SDL_BUTTON_LMASK;
         mouse.point = {lv_coord_t(x / magnification), lv_coord_t(y / magnification)};
         mouse.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         const uint32_t now = SDL_GetTicks();
+        if (scanOnLaunch && clockMs >= 500 && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) {
+            scanner.tick(clockMs / 1000, Action::Scan);
+            scanOnLaunch = false;
+        }
         frame(now - previous);
         previous = now;
         check(SDL_UpdateTexture(texture, nullptr, pixels.data(), width * 2) == 0, "update texture");
@@ -193,11 +223,13 @@ void runWindow(bool test) {
 
 namespace watch::radio {
 bool start() {
+    if (live) return mac::start();
     started = clockMs;
     return true;
 }
 
 Phase poll(Stop &sample) {
+    if (live) return mac::poll(sample, latest);
     const auto elapsed = clockMs - started;
     if (elapsed < 850) return Phase::Bluetooth;
     sample.ble.add(1);
@@ -211,17 +243,32 @@ Phase poll(Stop &sample) {
     for (unsigned i = 0; i < 9 + fixture % 5; ++i) sample.ble.add(base + i);
     sample.wifi.add(3);
     for (unsigned i = 0; i < 4 + fixture % 4; ++i) sample.wifi.add(base + i);
+    latest = {};
+    const auto now = std::time(nullptr);
+    for (size_t i = 0; i < sample.ble.count; ++i)
+        latest.ble.push_back({sample.ble.tokens[i], i == 0 ? "Demo headphones" : "", -48 - int(i),
+                              0, "Connectable / TX -8 dBm / Company 0000", now});
+    for (size_t i = 0; i < sample.wifi.count; ++i)
+        latest.wifi.push_back({sample.wifi.tokens[i], "Demo network", -55 - int(i), 6,
+                               "2.4 GHz / Ch 6 / Noise -92 dBm", now});
+    latest.place = {51.507, -0.128, 120};
+    mac::journal.save(latest, now);
     ++fixture;
     return Phase::Ready;
 }
 
-void forget() { fixture = 0; }
+void forget() {
+    if (live) mac::forget();
+    else fixture = 0;
+}
 }  // namespace watch::radio
 
 int main(int argc, char **argv) {
     const bool test = argc == 2 && std::strcmp(argv[1], "--test") == 0;
     const bool renderTest = argc == 2 && std::strcmp(argv[1], "--render-test") == 0;
     const bool preview = argc == 2 && std::strcmp(argv[1], "--stream") == 0;
+    const bool demo = argc == 2 && std::strcmp(argv[1], "--demo") == 0;
+    live = !test && !renderTest && !preview && !demo;
     if (test || renderTest || preview) {
         SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
     }
@@ -241,9 +288,13 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "SDL startup failed: %s\n", SDL_GetError());
         return 1;
     }
+    if (live ? !mac::openJournal() : !mac::journal.open(":memory:")) {
+        std::fputs("Cannot open Sentinel history.\n", stderr);
+        return 1;
+    }
     init();
     if (test) exercise();
     else if (preview) stream();
-    else runWindow(renderTest);
+    else runWindow(renderTest, live && argc == 2 && std::strcmp(argv[1], "--scan-once") == 0);
     SDL_Quit();
 }

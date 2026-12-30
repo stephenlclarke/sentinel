@@ -90,6 +90,7 @@ const char *message(const Summary &s, Phase phase) {
     if (s.limited) return "Scan limit reached. Partial counts.";
     if (!s.stops) return "Ready for the first stop";
     if (s.stops < 3) return "Next scan at a different place";
+    if (!s.bleCompared || !s.wifiCompared) return "Incomplete radio history";
     return s.repeatBle || s.repeatWifi ? "Seen at all 3 stops. Source unknown."
                                        : "No matches across all 3 stops";
 }
@@ -103,7 +104,7 @@ void initDisplay(bool demo) {
     const int waves[] = {8, 16, 24, 12, 6};
     for (int i = 0; i < 5; ++i) rect(16 + 5 * i, 22 - waves[i] / 2, 3, waves[i], mint);
     label(48, 10, "Sentinel", large, white);
-    if (demo) label(155, 14, "SIMULATOR", small, amber);
+    (void)demo;
     powerLabel = label(288, 14, "", small, muted, 232);
     rect(16, 43, 504, 1, line);
     label(16, 57, "SIGNAL", small, muted);
@@ -133,16 +134,17 @@ Action takeAction() {
     return action;
 }
 
-void draw(const Summary &s, Phase phase, uint32_t wait, const char *power) {
+void draw(const Summary &s, Phase phase, uint32_t wait, const char *power, const char *notice) {
     const bool busy = phase == Phase::Bluetooth || phase == Phase::Wifi;
     if (!s.stops || busy) confirming = false;
     lv_label_set_text(powerLabel, power);
     lv_label_set_text_fmt(progress, "%u / 3", unsigned(s.stops));
     for (size_t i = 0; i < 3; ++i) fill(bars[i], i < s.stops ? mint : line);
     const size_t values[] = {s.ble, s.repeatBle, s.wifi, s.repeatWifi};
+    const bool availableCounts[] = {s.bleAvailable, s.bleCompared, s.wifiAvailable, s.wifiCompared};
     for (int i = 0; i < 4; ++i) {
         const bool repeat = i % 2;
-        const bool valid = repeat ? s.stops == 3 : s.stops > 0;
+        const bool valid = availableCounts[i];
         if (valid) lv_label_set_text_fmt(counts[i], "%u", unsigned(values[i]));
         else lv_label_set_text(counts[i], "-");
         colour(counts[i], !valid ? muted : (repeat && values[i] ? amber : white));
@@ -157,8 +159,8 @@ void draw(const Summary &s, Phase phase, uint32_t wait, const char *power) {
     setButton(scan, scanText, caption, available || confirming, confirming ? line : mint);
     setButton(clear, clearText, confirming ? "Confirm" : LV_SYMBOL_TRASH "  Clear",
               s.stops && !busy, confirming ? amber : line);
-    lv_label_set_text(status, message(s, phase));
-    colour(status, phase == Phase::Failed || phase == Phase::Offline || confirming ||
+    lv_label_set_text(status, notice && !confirming ? notice : message(s, phase));
+    colour(status, notice || phase == Phase::Failed || phase == Phase::Offline || confirming ||
            s.limited || s.repeatBle || s.repeatWifi ? amber : muted);
 }
 }  // namespace watch

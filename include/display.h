@@ -11,6 +11,7 @@ enum class Action { None, Scan, Clear };
 
 void initDisplay(bool demo);
 Action takeAction();
-void draw(const Summary &result, Phase phase, uint32_t wait, const char *power);
+void draw(const Summary &result, Phase phase, uint32_t wait, const char *power,
+          const char *notice = nullptr);
 
 }  // namespace watch

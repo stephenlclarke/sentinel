@@ -2,15 +2,18 @@
 
 namespace watch {
 
-// Keep the AMOLED Plus profile. Check the cell rating before installing firmware.
+// Below the MakerFocus 3000 mAh cell's 0.2 C and 4.2 V targets.
 template <class Charger>
 bool configureCharging(Charger &chip) {
-    constexpr unsigned targetMv = 4208, prechargeMa = 64, chargeMa = 832;
+    constexpr unsigned targetMv = 4176, prechargeMa = 64, chargeMa = 512, terminationMa = 128;
     // beginAMOLED_191_SPI disables charging. Do not enable after a failed write/read.
     if (!chip.enableMeasure() || !chip.setChargeTargetVoltage(targetMv) ||
         !chip.setPrechargeCurr(prechargeMa) || !chip.setChargerConstantCurr(chargeMa) ||
+        !chip.setTerminationCurr(terminationMa) || chip.getTerminationCurr() != terminationMa ||
         chip.getChargeTargetVoltage() != targetMv || chip.getPrechargeCurr() != prechargeMa ||
         chip.getChargerConstantCurr() != chargeMa) return false;
+    chip.enableChargingTermination();
+    if (!chip.isEnableChargingTermination()) return false;
     chip.enableCharge();
     return chip.isEnableCharge();
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleURLTypes</key>
+    <array><dict>
+        <key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+        <key>CFBundleURLSchemes</key><array><string>sentinel-maps</string></array>
+    </dict></array>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Receive saved scans from your paired Sentinel board.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Add an approximate scan location when your board reports a new stop nearby.</string>
+    <key>NSLocationUsageDescription</key>
+    <string>Add an approximate location to a new scan from your Sentinel board.</string>
+    <key>UIBackgroundModes</key>
+    <array><string>bluetooth-central</string></array>
+</dict>
+</plist>

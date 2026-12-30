@@ -1,4 +1,5 @@
 #include "scanner.h"
+#include "relay.h"
 #include <Arduino.h>
 #include <esp_bt.h>
 #include <esp_bt_main.h>
@@ -24,8 +25,8 @@ bool keyed;
 uint32_t started;
 esp_ble_scan_params_t params{};
 
-// Only the per-session token enters the comparison window. No names, payloads or RSSI.
-bool observe(Signals &dest, const uint8_t *address, uint8_t type) {
+// Never copy addresses, names or advertisement payloads into the journal.
+bool observe(Signals &dest, const uint8_t *address, uint8_t type, int rssi, uint8_t channel = 0) {
     uint8_t input[7] = {type};
     std::memcpy(input + 1, address, 6);
     uint8_t digest[32];
@@ -33,11 +34,12 @@ bool observe(Signals &dest, const uint8_t *address, uint8_t type) {
     if (!algo || mbedtls_md_hmac(algo, key, sizeof key, input, sizeof input, digest)) return false;
     uint64_t token;
     std::memcpy(&token, digest, sizeof token);
-    dest.add(token);
+    dest.add(token, rssi, channel);
     return true;
 }
 
 void bleEvent(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *data) {
+    relay::gap(event, data);
     std::lock_guard<std::mutex> lock(guard);
     if (event == ESP_GAP_BLE_SCAN_PARAM_SET_COMPLETE_EVT && ble == State::Configuring) {
         ble = data->scan_param_cmpl.status == ESP_BT_STATUS_SUCCESS ? State::Configured : State::Error;
@@ -48,7 +50,7 @@ void bleEvent(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *data) {
     if (event != ESP_GAP_BLE_SCAN_RESULT_EVT) return;
     const auto &report = data->scan_rst;
     if (report.search_evt == ESP_GAP_SEARCH_INQ_RES_EVT) {
-        if (!observe(advertisements, report.bda, report.ble_addr_type)) ble = State::Error;
+        if (!observe(advertisements, report.bda, report.ble_addr_type, report.rssi)) ble = State::Error;
     } else if (report.search_evt == ESP_GAP_SEARCH_INQ_CMPL_EVT) {
         if (report.num_dis) advertisements.truncated = true;
         ble = State::Received;
@@ -81,7 +83,8 @@ bool collectWifi(Signals &dest) {
     auto *records = static_cast<wifi_ap_record_t *>(ps_malloc(bytes));
     if (!records) return false;
     bool ok = esp_wifi_scan_get_ap_records(&count, records) == ESP_OK;
-    for (uint16_t i = 0; ok && i < count; ++i) ok = observe(dest, records[i].bssid, 0xff);
+    for (uint16_t i = 0; ok && i < count; ++i)
+        ok = observe(dest, records[i].bssid, 0xff, records[i].rssi, records[i].primary);
     mbedtls_platform_zeroize(records, bytes);
     free(records);
     return ok;

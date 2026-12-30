@@ -1,4 +1,6 @@
 .DS_Store
+xcuserdata/
+*.xcuserstate
 .pio/
 build/
 .vscode/.browse.c_cpp.db*

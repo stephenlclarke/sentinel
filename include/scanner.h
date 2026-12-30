@@ -4,7 +4,7 @@
 
 namespace watch {
 
-// Implemented by the radio adapter on the board and by fixtures on the Mac.
+// Implemented by the board, Mac radios or test fixtures.
 namespace radio {
 bool start();
 Phase poll(Stop &sample);
@@ -20,7 +20,7 @@ public:
         if (busy()) {
             phase = radio::poll(sample);
             if (!busy()) {
-                // Never use half a scan as evidence for a stop.
+                // A failed attempt never replaces a completed stop.
                 if (phase == Phase::Ready) journey.record(sample, now);
                 sample.clear();
             }
@@ -35,8 +35,8 @@ public:
 
     bool busy() const { return phase == Phase::Bluetooth || phase == Phase::Wifi; }
 
-    void render(uint32_t now, const char *power) const {
-        draw(journey.summary(), phase, journey.wait(now), power);
+    void render(uint32_t now, const char *power, const char *notice = nullptr) const {
+        draw(journey.summary(), phase, journey.wait(now), power, notice);
     }
 
     Journey journey;
