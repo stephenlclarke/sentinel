@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Sentinel signal mark">
+  <rect width="160" height="160" rx="32" fill="#090e11"/>
+  <path stroke="#60e6b3" stroke-width="12" d="M32 64v32m24-48v64m24-80v96m24-72v48m24-36v24"/>
+</svg>

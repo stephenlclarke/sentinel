@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel | LilyGO simulator</title>
+<style>
+  body { margin: 0; background: #161b1d; color: #ffce90; display: grid; place-content: center;
+    min-height: 100dvh; font: 16px system-ui; }
+  canvas { display: block; width: min(1072px, 96vw, 210dvh); height: auto; touch-action: manipulation; }
+  output { text-align: center; }
+</style>
+<canvas width="536" height="240" aria-label="Sentinel touchscreen simulator"></canvas>
+<output></output>
+<script>
+  const canvas = document.querySelector('canvas');
+  const output = document.querySelector('output');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const frame = ctx.createImageData(canvas.width, canvas.height);
+  let tap;
+  canvas.addEventListener('click', event => {
+    const x = Math.floor(event.offsetX * canvas.width / canvas.clientWidth);
+    const y = Math.floor(event.offsetY * canvas.height / canvas.clientHeight);
+    tap = x + '/' + y;
+  });
+  async function refresh() {
+    const point = tap || '-1/-1';
+    tap = undefined;
+    try {
+      const res = await fetch('/frame/' + point, { method: 'POST' });
+      if (res.status === 429) {
+        tap ??= point;
+        return;
+      }
+      const pixels = new Uint16Array(await res.arrayBuffer());
+      if (!res.ok || pixels.length !== canvas.width * canvas.height) throw Error();
+      for (let i = 0; i < pixels.length; ++i) {
+        const value = pixels[i];
+        frame.data[4*i] = (value >> 11) * 255 / 31;
+        frame.data[4*i+1] = ((value >> 5) & 63) * 255 / 63;
+        frame.data[4*i+2] = (value & 31) * 255 / 31;
+        frame.data[4*i+3] = 255;
+      }
+      ctx.putImageData(frame, 0, 0);
+      output.textContent = '';
+    } catch {
+      output.textContent = 'Simulator disconnected';
+    } finally {
+      setTimeout(refresh, document.hidden ? 1000 : 150);
+    }
+  }
+  refresh();
+</script>
+</html>
